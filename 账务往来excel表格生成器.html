@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<title>账务往来</title>
+<style>
+  /* ================= 全局基础设置 ================= */
+  :root {
+    --border-color: #000000;
+    --primary: #2563eb;
+    --bg: #f1f5f9;
+    --text: #0f172a;
+  }
+  
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Microsoft YaHei", "PingFang SC", sans-serif;
+    background-color: var(--bg);
+    color: var(--text);
+    font-size: 18px;
+    line-height: 1.6;
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+
+  .container { max-width: 1200px; margin: 0 auto; padding: 15px; }
+
+  /* ================= 头部信息 ================= */
+  .header-box {
+    background: #fff;
+    border-radius: 12px;
+    padding: 15px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    margin-bottom: 15px;
+  }
+  .title-input {
+    width: 100%; border: none; background: transparent;
+    text-align: center; font-size: 22px; font-weight: bold; color: var(--text);
+    padding: 5px; border-bottom: 2px dashed #cbd5e1; margin-bottom: 5px;
+  }
+  .title-input:focus { outline: none; border-bottom-color: var(--primary); }
+  
+  .save-indicator {
+    text-align: center; font-size: 13px; color: #10b981; margin-bottom: 15px;
+    display: flex; justify-content: center; align-items: center; gap: 4px;
+    opacity: 0; transition: opacity 0.3s;
+  }
+  .save-indicator.show { opacity: 1; }
+
+  .party-row { display: flex; gap: 10px; flex-direction: column; }
+  .party-item {
+    display: flex; align-items: center; background: #f8fafc;
+    padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;
+  }
+  .party-item label { font-weight: bold; color: #475569; white-space: nowrap; margin-right: 10px; font-size: 18px; }
+  .party-item input {
+    flex: 1; border: none; background: transparent; font-size: 20px; font-weight: bold;
+    color: var(--primary); outline: none; font-family: inherit;
+  }
+  .party-item input::placeholder { color: #94a3b8; font-weight: normal; }
+
+  /* ================= 桌面端表格 ================= */
+  .desktop-table {
+    display: none;
+    background: #fff; border-radius: 12px; overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-bottom: 20px;
+  }
+  .desktop-table table { width: 100%; border-collapse: collapse; text-align: center; }
+  .desktop-table th, .desktop-table td { border: 1px solid var(--border-color); padding: 10px; }
+  .desktop-table th { background: #f1f5f9; font-size: 16px; }
+  .desktop-table .readonly-cell { background: #f8fafc; color: var(--primary); font-weight: bold; }
+
+  /* ================= 移动端卡片列表 ================= */
+  .mobile-cards { display: block; }
+  .card {
+    background: #fff; border-radius: 12px; padding: 15px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-bottom: 12px;
+    border-left: 6px solid var(--primary); position: relative;
+  }
+  .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid #f1f5f9; padding-bottom: 10px;}
+  .card-amount { font-size: 22px; font-weight: bold; color: #dc2626; }
+  .card-amount span { font-size: 16px; color: #64748b; font-weight: normal; }
+  
+  .card-body { font-size: 16px; color: #334155; display: flex; flex-direction: column; gap: 6px; }
+  .card-row { display: flex; }
+  .card-row .label { width: 90px; color: #64748b; flex-shrink: 0; }
+  .card-row .value { flex: 1; word-break: break-all; white-space: pre-wrap; }
+  
+  .card-actions {
+    display: flex; gap: 10px; margin-top: 15px; border-top: 1px dashed #e2e8f0; padding-top: 12px;
+  }
+  .card-actions button {
+    flex: 1; padding: 10px; font-size: 16px; border-radius: 8px;
+    border: none; font-weight: bold; cursor: pointer;
+  }
+  .btn-edit { background: #e0f2fe; color: #0284c7; }
+  .btn-delete { background: #fee2e2; color: #b91c1c; }
+
+  /* ================= 底部悬浮按钮 ================= */
+  .fab-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: #fff; padding: 10px 15px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+    display: flex; gap: 10px; z-index: 10;
+  }
+  .fab-btn {
+    flex: 1; padding: 15px; font-size: 18px; font-weight: bold;
+    border-radius: 8px; border: none; cursor: pointer;
+    display: flex; justify-content: center; align-items: center; gap: 5px;
+  }
+  .btn-add { background: var(--primary); color: #fff; }
+  .btn-export { background: #059669; color: #fff; }
+
+  /* ================= 问卷弹窗 (Modal) ================= */
+  .modal-overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.5); z-index: 100;
+    display: none; justify-content: center; align-items: flex-end;
+  }
+  .modal-overlay.active { display: flex; }
+
+  .modal-content {
+    background: #fff; width: 100%; max-width: 600px;
+    border-radius: 20px 20px 0 0;
+    max-height: 90vh; display: flex; flex-direction: column;
+    animation: slideUp 0.3s ease-out;
+  }
+  @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+  .modal-header {
+    padding: 18px; font-size: 20px; font-weight: bold; text-align: center;
+    border-bottom: 1px solid #e2e8f0; position: relative;
+  }
+  .modal-close {
+    position: absolute; left: 15px; top: 15px; font-size: 24px;
+    color: #64748b; cursor: pointer; padding: 5px; line-height: 1;
+  }
+
+  .modal-body { padding: 15px 20px; overflow-y: auto; flex: 1; }
+
+  .form-group { margin-bottom: 18px; }
+  .form-group label { display: block; font-weight: bold; color: #1e293b; margin-bottom: 8px; font-size: 16px; }
+  .form-control {
+    width: 100%; padding: 14px; font-size: 18px; border: 2px solid #cbd5e1; border-radius: 8px;
+    font-family: inherit; color: var(--text); background: #f8fafc; transition: .2s;
+  }
+  .form-control:focus { outline: none; border-color: var(--primary); background: #fff; box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+  textarea.form-control { resize: vertical; min-height: 80px; line-height: 1.5; }
+
+  .modal-footer {
+    padding: 15px 20px; border-top: 1px solid #e2e8f0;
+    padding-bottom: calc(15px + env(safe-area-inset-bottom));
+    display: flex; gap: 10px;
+  }
+  .modal-footer button {
+    flex: 1; padding: 16px; font-size: 20px; font-weight: bold; border-radius: 10px; border: none; cursor: pointer;
+  }
+  .btn-cancel { background: #e2e8f0; color: #475569; }
+  .btn-save { background: var(--primary); color: #fff; }
+
+  /* ================= 大屏适配 ================= */
+  @media (min-width: 769px) {
+    .party-row { flex-direction: row; }
+    .mobile-cards { display: none; }
+    .desktop-table { display: block; }
+    .fab-bar { position: static; box-shadow: none; padding: 0; margin-bottom: 20px; }
+    .modal-overlay { align-items: center; }
+    .modal-content { border-radius: 12px; max-height: 80vh; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header-box">
+    <input type="text" id="titleInput" class="title-input" value="账务往来" placeholder="请输入表单名称">
+    
+    <!-- 保存状态提示 -->
+    <div class="save-indicator show" id="saveIndicator">
+      <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+      数据已自动保存在手机本机
+    </div>
+
+    <div class="party-row">
+      <div class="party-item">
+        <label>资金出借人：</label>
+        <input type="text" id="lenderInput" placeholder="点击输入姓名" autocomplete="off">
+      </div>
+      <div class="party-item">
+        <label>借款收款人：</label>
+        <input type="text" id="borrowerInput" placeholder="点击输入姓名" autocomplete="off">
+      </div>
+    </div>
+  </div>
+
+  <!-- 桌面视图 -->
+  <div class="desktop-table">
+    <table>
+      <colgroup>
+        <col width="100"><col width="100"><col width="120"><col width="130">
+        <col width="100"><col width="200"><col width="200"><col width="90"><col width="70">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>资金出借人</th><th>借款收款人</th><th>付款数额（元）</th><th>付款时间</th>
+          <th>利息约定</th><th>付息时间及数额（元）</th><th>还款时间及数额（元）</th><th>转账</th><th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="desktopTbody"></tbody>
+    </table>
+  </div>
+
+  <!-- 移动视图 -->
+  <div class="mobile-cards" id="mobileCards"></div>
+
+  <!-- 底部按钮 -->
+  <div class="fab-bar">
+    <button class="fab-btn btn-add" id="addBtn">➕ 新增一笔</button>
+    <button class="fab-btn btn-export" id="exportBtn">📥 导出Excel</button>
+  </div>
+</div>
+
+<!-- 问卷弹窗 -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <span class="modal-close" id="closeModal">×</span>
+      <span id="modalTitle">填写账目</span>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>1. 付款数额（元）</label>
+        <input type="number" id="m_amount" class="form-control" inputmode="decimal" placeholder="请输入数字">
+      </div>
+      <div class="form-group">
+        <label>2. 付款时间</label>
+        <input type="text" id="m_date" class="form-control" placeholder="例如：2023年3月8日">
+      </div>
+      <div class="form-group">
+        <label>3. 利息约定</label>
+        <input type="text" id="m_rate" class="form-control" placeholder="例如：10%">
+      </div>
+      <div class="form-group">
+        <label>4. 付息时间及数额</label>
+        <textarea id="m_interest" class="form-control" placeholder="例如：2024年3月11日付息21600"></textarea>
+      </div>
+      <div class="form-group">
+        <label>5. 还款时间及数额</label>
+        <textarea id="m_repay" class="form-control" placeholder="例如：2025年4月1日还款50000"></textarea>
+      </div>
+      <div class="form-group">
+        <label>6. 转账方式</label>
+        <input type="text" id="m_transfer" class="form-control" placeholder="例如：转账、微信、现金">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" id="cancelBtn">取消</button>
+      <button class="btn-save" id="saveBtn">✅ 确认保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // 基础状态
+  let state = {
+    title: '账务往来',
+    lender: '',
+    borrower: '',
+    rows: []
+  };
+
+  let editingIndex = -1; // 当前编辑索引
+  let saveIndicatorTimer = null;
+
+  // 获取DOM
+  const titleInput = document.getElementById('titleInput');
+  const lenderInput = document.getElementById('lenderInput');
+  const borrowerInput = document.getElementById('borrowerInput');
+  const desktopTbody = document.getElementById('desktopTbody');
+  const mobileCards = document.getElementById('mobileCards');
+  const editModal = document.getElementById('editModal');
+  const modalTitle = document.getElementById('modalTitle');
+  const saveIndicator = document.getElementById('saveIndicator');
+
+  // ==================== 核心：自动记忆功能 ====================
+  // 只要数据发生改变，立刻存入手机本地浏览器
+  function showSavedToast() {
+    saveIndicator.classList.add('show');
+    clearTimeout(saveIndicatorTimer);
+    // 平时保持常亮，当频繁操作时微调透明度
+  }
+
+  function saveToLocal() {
+    try {
+      // 将全局信息和明细列表打包成文本存入 localStorage
+      localStorage.setItem('wechat_accounts_backup_v2', JSON.stringify(state));
+      showSavedToast();
+    } catch (e) {
+      console.warn('本地存储已满或不可用', e);
+    }
+  }
+
+  function loadFromLocal() {
+    try {
+      const saved = localStorage.getItem('wechat_accounts_backup_v2');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && Array.isArray(parsed.rows)) {
+          state = parsed;
+        }
+      }
+    } catch (e) {
+      console.warn('读取本地数据失败', e);
+    }
+  }
+
+  // ==================== 数据渲染 ====================
+  function render() {
+    titleInput.value = state.title;
+    lenderInput.value = state.lender;
+    borrowerInput.value = state.borrower;
+
+    renderDesktopTable();
+    renderMobileCards();
+  }
+
+  function renderDesktopTable() {
+    desktopTbody.innerHTML = '';
+    state.rows.forEach((row, index) => {
+      const tr = document.createElement('tr');
+      const strInterest = (row.interest || '').replace(/\n/g, '<br>');
+      const strRepay = (row.repay || '').replace(/\n/g, '<br>');
+      const strDate = (row.date || '').replace(/\n/g, '<br>');
+      const strRate = (row.rate || '').replace(/\n/g, '<br>');
+
+      tr.innerHTML = `
+        <td class="readonly-cell">${state.lender || '未填写'}</td>
+        <td class="readonly-cell">${state.borrower || '未填写'}</td>
+        <td style="color:#dc2626;font-weight:bold;">${row.amount || ''}</td>
+        <td style="text-align:left;">${strDate}</td>
+        <td style="text-align:left;">${strRate}</td>
+        <td style="text-align:left;">${strInterest}</td>
+        <td style="text-align:left;">${strRepay}</td>
+        <td>${row.transfer || ''}</td>
+        <td>
+          <button style="padding:6px 10px; border-radius:4px; border:none; background:#e0f2fe; color:#0284c7; cursor:pointer;" onclick="editRow(${index})">编辑</button>
+          <button style="padding:6px 10px; border-radius:4px; border:none; background:#fee2e2; color:#b91c1c; cursor:pointer; margin-top:4px;" onclick="deleteRow(${index})">删除</button>
+        </td>
+      `;
+      desktopTbody.appendChild(tr);
+    });
+  }
+
+  function renderMobileCards() {
+    mobileCards.innerHTML = '';
+    if(state.rows.length === 0) {
+      mobileCards.innerHTML = '<div style="text-align:center; color:#94a3b8; padding: 40px 0;">暂无账目，请点击下方按钮添加</div>';
+      return;
+    }
+    state.rows.forEach((row, index) => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="card-header">
+          <div class="card-amount"><span>金额：</span>${row.amount || '0'} <span>元</span></div>
+          <div style="font-size:14px; color:#64748b;">第 ${index + 1} 笔</div>
+        </div>
+        <div class="card-body">
+          <div class="card-row"><div class="label">付款时间：</div><div class="value">${row.date || '-'}</div></div>
+          <div class="card-row"><div class="label">利息约定：</div><div class="value">${row.rate || '-'}</div></div>
+          <div class="card-row"><div class="label">付息记录：</div><div class="value">${row.interest || '-'}</div></div>
+          <div class="card-row"><div class="label">还款记录：</div><div class="value">${row.repay || '-'}</div></div>
+          <div class="card-row"><div class="label">转账方式：</div><div class="value">${row.transfer || '-'}</div></div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-edit" onclick="editRow(${index})">✏️ 修改</button>
+          <button class="btn-delete" onclick="deleteRow(${index})">🗑️ 删除</button>
+        </div>
+      `;
+      mobileCards.appendChild(card);
+    });
+  }
+
+  // ==================== 弹窗与表单交互 ====================
+  // 表单草稿，防止填一半误触关闭导致数据丢失
+  let currentDraft = { amount:'', date:'', rate:'', interest:'', repay:'', transfer:'' };
+
+  function openModal(index = -1) {
+    editingIndex = index;
+    if (index === -1) {
+      modalTitle.textContent = '新增一笔账目';
+      // 尝试恢复上次未保存的草稿，如果是新打开没有草稿则清空
+      const savedDraft = localStorage.getItem('wechat_accounts_draft');
+      if (savedDraft) {
+        try { currentDraft = JSON.parse(savedDraft); } catch(e){}
+      } else {
+        currentDraft = { amount:'', date:'', rate:'', interest:'', repay:'', transfer:'' };
+      }
+    } else {
+      modalTitle.textContent = '修改账目信息';
+      const row = state.rows[index];
+      currentDraft = { 
+        amount: row.amount || '', date: row.date || '', rate: row.rate || '', 
+        interest: row.interest || '', repay: row.repay || '', transfer: row.transfer || '' 
+      };
+    }
+
+    // 填充表单
+    document.getElementById('m_amount').value = currentDraft.amount;
+    document.getElementById('m_date').value = currentDraft.date;
+    document.getElementById('m_rate').value = currentDraft.rate;
+    document.getElementById('m_interest').value = currentDraft.interest;
+    document.getElementById('m_repay').value = currentDraft.repay;
+    document.getElementById('m_transfer').value = currentDraft.transfer;
+
+    editModal.classList.add('active');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeModal() {
+    editModal.classList.remove('active');
+    document.body.style.overflow = '';
+    // 如果点了取消，清除草稿
+    if (editingIndex === -1) {
+      localStorage.removeItem('wechat_accounts_draft');
+      currentDraft = { amount:'', date:'', rate:'', interest:'', repay:'', transfer:'' };
+    }
+  }
+
+  // 实时保存草稿，哪怕填一半遇到手机没电，重新打开依然在
+  function saveDraft() {
+    currentDraft = {
+      amount: document.getElementById('m_amount').value,
+      date: document.getElementById('m_date').value,
+      rate: document.getElementById('m_rate').value,
+      interest: document.getElementById('m_interest').value,
+      repay: document.getElementById('m_repay').value,
+      transfer: document.getElementById('m_transfer').value
+    };
+    if (editingIndex === -1) {
+      localStorage.setItem('wechat_accounts_draft', JSON.stringify(currentDraft));
+    }
+  }
+
+  // 绑定弹窗内所有输入框的实时草稿保存
+  ['m_amount', 'm_date', 'm_rate', 'm_interest', 'm_repay', 'm_transfer'].forEach(id => {
+    document.getElementById(id).addEventListener('input', saveDraft);
+  });
+
+  window.editRow = (index) => openModal(index);
+  
+  window.deleteRow = (index) => {
+    if(confirm('确定要删除这笔记录吗？')) {
+      state.rows.splice(index, 1);
+      saveToLocal();
+      render();
+    }
+  };
+
+  document.getElementById('addBtn').addEventListener('click', () => openModal(-1));
+  document.getElementById('closeModal').addEventListener('click', () => {
+    if(editingIndex === -1 && (currentDraft.amount || currentDraft.date)) {
+       if(!confirm('直接关闭会丢失当前未保存的内容，确定要取消吗？')) return;
+    }
+    closeModal();
+  });
+  document.getElementById('cancelBtn').addEventListener('click', () => {
+    if(editingIndex === -1 && (currentDraft.amount || currentDraft.date)) {
+       if(!confirm('直接关闭会丢失当前未保存的内容，确定要取消吗？')) return;
+    }
+    closeModal();
+  });
+
+  document.getElementById('saveBtn').addEventListener('click', () => {
+    const newRow = {
+      amount: document.getElementById('m_amount').value,
+      date: document.getElementById('m_date').value,
+      rate: document.getElementById('m_rate').value,
+      interest: document.getElementById('m_interest').value,
+      repay: document.getElementById('m_repay').value,
+      transfer: document.getElementById('m_transfer').value
+    };
+
+    if (editingIndex === -1) {
+      state.rows.push(newRow);
+      localStorage.removeItem('wechat_accounts_draft'); // 保存后清除草稿
+    } else {
+      state.rows[editingIndex] = newRow;
+    }
+    
+    saveToLocal(); // 正式保存到数据里
+    render();
+    closeModal();
+  });
+
+  // 全局信息绑定
+  titleInput.addEventListener('input', (e) => { state.title = e.target.value; saveToLocal(); });
+  lenderInput.addEventListener('input', (e) => { state.lender = e.target.value; saveToLocal(); renderDesktopTable(); });
+  borrowerInput.addEventListener('input', (e) => { state.borrower = e.target.value; saveToLocal(); renderDesktopTable(); });
+
+  // ==================== 导出 Excel ====================
+  document.getElementById('exportBtn').addEventListener('click', () => {
+    if(state.rows.length === 0) { alert('还没有填写任何账目哦！'); return; }
+
+    let exportTitle = state.title;
+    if (state.lender && state.borrower) exportTitle = state.lender + '和' + state.borrower + '之间账务往来';
+    else if (state.lender) exportTitle = state.lender + '账务往来';
+    else if (state.borrower) exportTitle = state.borrower + '账务往来';
+
+    let html = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+      <head>
+        <meta charset="UTF-8">
+        <style>
+          table { border-collapse: collapse; font-family: "宋体", SimSun, sans-serif; font-size: 12pt; }
+          td, th { border: 1px solid #000000; padding: 8px 10px; vertical-align: middle; text-align: center; mso-height-source: userset; height: 55pt; line-height: 24pt; }
+          .title-row td { font-size: 18pt; font-weight: bold; height: 60pt; border: 1px solid #000000; }
+          .header-row th { background-color: #f2f2f2; font-weight: bold; white-space: nowrap; }
+          .text-cell { text-align: left; white-space: pre-wrap; }
+        </style>
+      </head>
+      <body>
+        <table>
+          <colgroup>
+            <col width="110"><col width="110"><col width="130"><col width="140">
+            <col width="110"><col width="250"><col width="250"><col width="110">
+          </colgroup>
+          <tr class="title-row"><td colspan="8">${exportTitle}</td></tr>
+          <tr class="header-row">
+            <th>资金出借人</th><th>借款收款人</th><th>付款数额（元）</th><th>付款时间</th>
+            <th>利息约定</th><th>付息时间及数额（元）</th><th>还款时间及数额（元）</th><th>转账</th>
+          </tr>
+    `;
+
+    const formatText = (t) => (t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+
+    state.rows.forEach(row => {
+      html += `<tr>
+        <td>${state.lender || ''}</td>
+        <td>${state.borrower || ''}</td>
+        <td>${row.amount || ''}</td>
+        <td class="text-cell">${formatText(row.date)}</td>
+        <td class="text-cell">${formatText(row.rate)}</td>
+        <td class="text-cell">${formatText(row.interest)}</td>
+        <td class="text-cell">${formatText(row.repay)}</td>
+        <td>${row.transfer || ''}</td>
+      </tr>`;
+    });
+
+    html += `</table></body></html>`;
+
+    const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = exportTitle + '.xls';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+
+  // ==================== 初始化 ====================
+  loadFromLocal();
+  render();
+
+})();
+</script>
+</body>
+</html>
